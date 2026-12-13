@@ -110,7 +110,7 @@ Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie dan
 - Werte des Betreiberzugangs in `betrieb_einstellung` (seit A1, ohne Geheimnisse). In Test und Produktion setzt der Inhaber sie selbst im SQL-Editor, Vorlage mit den Werten des Plans:
   `update betrieb_einstellung set betreiber_login_gueltig_minuten = 15, betreiber_sitzung_stunden = 8, betreiber_vorsitzung_minuten = 10, betreiber_totp_fehlversuche = 10, raten_betreiber_login_je_adresse = 3, raten_betreiber_login_je_ip = 20, raten_sponsor_je_ip = 20, sponsor_freigabe_gueltig_tage = 14, frist_entfernter_betreiber_tage = 90;`
   Der Betriebsbereich zeigt die Werte nur zum Lesen.
-- Jede Server Action des Vereinsbereichs prüft den `Origin`-Kopf selbst gegen `APP_BASIS_URL` und lehnt ab, wenn er fehlt oder abweicht. In der Testumgebung funktioniert der Vereinsbereich deshalb nur unter genau der Adresse aus `APP_BASIS_URL`, nicht unter anderen Vorschau-Adressen von Vercel.
+- Jede Server Action des Vereinsbereichs prüft den `Origin`-Kopf selbst gegen die Herkunft der Seite und lehnt ab, wenn er fehlt oder abweicht. Die Herkunft ist `APP_BASIS_URL`, nur auf einer Vercel-Preview mit `APP_UMGEBUNG=test` die Branch-Adresse aus `VERCEL_BRANCH_URL` (`basisUrlAus` in `src/lib/server/abhaengigkeiten.ts`). Jede Preview funktioniert damit unter ihrer Branch-Adresse, nicht unter der Adresse des einzelnen Deployments. Produktion nimmt immer `APP_BASIS_URL`.
 - Der Sitzungs-Cookie heißt lokal `hometurf_verein` (ohne `Secure`, weil lokal ohne HTTPS), sonst `__Host-hometurf_verein` mit `Secure`. Immer `HttpOnly`, `SameSite=Lax`, `Path=/`. Die Sitzung läuft fest ab der Anmeldung, ohne Verlängerung.
 - In Produktion nimmt die Anwendung bis zur Abnahme keine Anmeldung und keine Bestätigung an (`src/lib/anmeldung/sperre.ts`). Aufheben kann das nur der Inhaber mit einer Änderung im Code. Auf Vercel gilt `VERCEL_ENV=production` immer als Produktion, auch wenn `APP_UMGEBUNG` fehlt.
 
@@ -155,7 +155,7 @@ Bekannte Grenzen bis zum Einrichten von Vercel und Brevo:
 | `BREVO_API_KEY` | Schlüssel für Brevo, nur in GitHub Secrets und Vercel. Mindestens 32 Zeichen |
 | `MAIL_ABSENDER` | Absenderadresse aller Mails, auf der bei Brevo bestätigten Domain |
 | `MAIL_ANTWORT_AN` | Antwortadresse der Gewinnermail, ein Postfach von Hometurf in der EU |
-| `APP_BASIS_URL` | Herkunft für Links in Mails, ohne Pfad |
+| `APP_BASIS_URL` | Herkunft für Links in Mails und Herkunftsprüfung, ohne Pfad. Auf Vercel-Previews mit `APP_UMGEBUNG=test` ersetzt durch `VERCEL_BRANCH_URL` |
 
 ## Stand
 
