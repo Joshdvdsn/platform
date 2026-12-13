@@ -254,13 +254,11 @@ type Verlosungswerte = Pick<
   "verlosung_preis" | "verlosung_gewinner" | "verlosung_antwort_tage" | "frist_gewinner_tage"
 >;
 
-/** Die vier Werte der Verlosung: alle gesetzt mit Verlosung, alle leer ohne (oder offen). Sonst null. */
+/** Die vier Werte der Verlosung: mit Verlosung alle gesetzt (sonst null = Fehler), ohne Verlosung leer. */
 function verlosungsWerte(f: AktionsFelder, verlosung: boolean | null): Verlosungswerte | null {
-  const felder = [f.verlosungPreis, f.verlosungGewinner, f.verlosungAntwortTage, f.fristGewinnerTage];
-  if (!verlosung) {
-    return felder.every(leer)
-      ? { verlosung_preis: null, verlosung_gewinner: null, verlosung_antwort_tage: null, frist_gewinner_tage: null }
-      : null;
+  if (verlosung !== true) {
+    // Ausgeblendet ohne Verlosung: nicht gelesen.
+    return { verlosung_preis: null, verlosung_gewinner: null, verlosung_antwort_tage: null, frist_gewinner_tage: null };
   }
   const w = {
     verlosung_preis: text(f.verlosungPreis, 200),
@@ -316,13 +314,16 @@ export function aktionsWerte(
   if (lf !== null && pf !== null && lf < pf) return { art: "fristen_fehler" };
   // Mit Verlosung bleiben nach dem Einfrieren mindestens etwa 13 Tage zum Auslosen (Plan 4b, H1).
   if (verlosung === true && lf !== null && pf !== null && lf < pf + 14) return { art: "fristen_fehler" };
-  // Mindestalter nur mit Altersabfrage, Verlosungstext und Kopplung nur mit der Verlosung.
-  const mindestalter = altersabfrage === true ? ganzzahl(f.mindestalter, 1, 99) : leer(f.mindestalter) ? null : undefined;
-  if (mindestalter === undefined || (altersabfrage === true && mindestalter === null)) return fehler;
-  const textVerlosung = verlosung === true ? uuid(f.textVerlosung) : leer(f.textVerlosung) ? null : undefined;
-  if (textVerlosung === undefined || (verlosung === true && textVerlosung === null)) return fehler;
-  if (verlosung !== true && gekoppelt === true) return fehler;
-  // Preis, Gewinnerzahl, Antwortfrist und Frist für Gewinner: Pflicht mit Verlosung, leer ohne (H2).
+  // Felder, die nur mit „ja“ gelten, blendet das Formular sonst aus (docs/plan-pilot.md, PR 4).
+  // Ohne „ja“ werden sie deshalb nicht gelesen, statt als Fehler zu gelten: Mindestalter nur mit
+  // Altersabfrage; Kopplung, Text und Werte der Verlosung nur mit Verlosung.
+  const mindestalter = altersabfrage === true ? ganzzahl(f.mindestalter, 1, 99) : null;
+  if (altersabfrage === true && mindestalter === null) return fehler;
+  const textVerlosung = verlosung === true ? uuid(f.textVerlosung) : null;
+  if (verlosung === true && textVerlosung === null) return fehler;
+  // Ohne Verlosung gibt es keine Kopplung: Das folgt aus „nein“ und ist kein Standardwert. Ist die
+  // Verlosung noch offen, bleibt auch die Kopplung offen.
+  const kopplung = verlosung === true ? gesetzt(gekoppelt) : verlosung === false ? false : null;
   const vl = verlosungsWerte(f, verlosung ?? null);
   if (!vl) return fehler;
 
@@ -360,7 +361,7 @@ export function aktionsWerte(
       altersabfrage: gesetzt(altersabfrage),
       mindestalter,
       verlosung: gesetzt(verlosung),
-      verlosung_an_werbung_gekoppelt: gesetzt(gekoppelt),
+      verlosung_an_werbung_gekoppelt: kopplung,
       text_datenschutz_id: gesetzt(textDatenschutz),
       text_werbung_id: gesetzt(textWerbung),
       text_verlosung_id: textVerlosung,
@@ -558,12 +559,16 @@ export async function kennungAendern(
  */
 export async function alleEinladen(
   d: VereinsAbhaengigkeiten,
-  e: Grundlage & { aktionId: unknown },
+  e: Grundlage & { aktionId: unknown; auswahl: unknown[] },
 ): Promise<Ergebnis<{ mails: Mail[]; unvollstaendig: boolean }>> {
   const pw = vorpruefung(d, e);
   if (typeof pw !== "string") return pw;
   const aktion = uuid(e.aktionId);
   if (!aktion) return { art: "nicht_gefunden" };
+  // Genau die Vereine aus der Vorschau (docs/plan-pilot.md, PR 5). Wer seither eingeladen,
+  // zurückgezogen oder ohne Ansprechperson ist, wird unten übersprungen.
+  const auswahl = new Set(e.auswahl.map(uuid).filter((x): x is string => x !== null));
+  if (auswahl.size === 0 || auswahl.size !== e.auswahl.length) return { art: "eingabe_fehler" };
   const seite = await imBetreiberzugang(d.sql, async (tx) => {
     const [{ seite }] = await tx`select intern.betreiber_aktion(${pw}, ${d.adressen}, ${aktion}) as seite`;
     return seite as AktionSeite | null;
@@ -577,7 +582,7 @@ export async function alleEinladen(
   // Sie haben einen Link und gelten als eingeladen (Abschnitt 3).
   const mails: Mail[] = [];
   for (const v of seite.vereine) {
-    if (v.eingeladen || v.zurueckgezogen || !v.ansprechperson) continue;
+    if (!auswahl.has(v.aktion_je_verein_id) || v.eingeladen || v.zurueckgezogen || !v.ansprechperson) continue;
     const linkToken = neuesToken();
     let r: Awaited<ReturnType<typeof huelle<MailDaten | null>>>;
     try {
