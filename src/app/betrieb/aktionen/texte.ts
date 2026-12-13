@@ -16,7 +16,7 @@ export type AktionsAntwort =
 const ABLEHNUNG: Record<Exclude<AktionsAntwort, "erledigt">, string> = {
   ...ABLEHNUNG_TEXT,
   eingabe_fehler:
-    "Bitte prüfe die Eingaben: alle Pflichtfelder ausfüllen, Beträge mit höchstens zwei Nachkommastellen, Ende nach dem Beginn, Mindestalter nur mit Altersabfrage, Verlosungstext, Kopplung, Preis, Gewinnerzahl (1 bis 10) und Fristen der Verlosung genau mit Verlosung.",
+    "Bitte prüf die Eingaben: Pflichtfelder ausfüllen, Beträge mit höchstens zwei Nachkommastellen, Ende nach dem Beginn. Mit Altersabfrage braucht es ein Mindestalter, mit Verlosung Text, Preis, Gewinnerzahl (1 bis 10) und Fristen.",
   schriftzeichen: "Der Name enthält Zeichen, die im Material nicht darstellbar sind.",
   zeit_gibt_es_nicht: "Diese Uhrzeit gibt es wegen der Umstellung auf Sommerzeit nicht. Bitte wähle eine andere.",
   zeit_doppelt: "Diese Uhrzeit gibt es wegen der Umstellung auf Winterzeit zweimal. Bitte wähle eine andere.",
@@ -44,7 +44,7 @@ export const HINZUGEFUEGT = texte("Hinzugefügt. Eingeladen wird erst per Knopf.
 export const ENTFERNT = texte("Der Verein ist aus der Aktion entfernt.");
 export const KENNUNG_GEAENDERT = texte("Die Kennung ist geändert.");
 export const EINGELADEN = texte("Eingeladen. Die Mail mit dem Link ist verschickt.");
-export const ALLE_EINGELADEN = texte("Alle noch nicht eingeladenen Vereine mit Ansprechperson sind eingeladen.");
+export const ALLE_EINGELADEN = texte("Die gezeigten Vereine sind eingeladen.");
 export const FREIGABE_ANGEFRAGT = {
   ...texte("Angefragt. Die Mail mit dem Link ist verschickt. Eine ältere offene Anfrage ist, falls es eine gab, widerrufen."),
   nicht_versandt: "Angefragt, aber die Mail ging nicht hinaus. Bitte frag noch einmal an, das widerruft diese Anfrage.",
@@ -100,6 +100,8 @@ export const AKTIONSFELDER = [
 
 export const FELD = {
   aktion: "aktion",
+  art: "art",
+  stand: "stand",
   sponsorId: "sponsor_id",
   name: "name",
   verein: "verein",
@@ -126,18 +128,13 @@ export const BEHALTEN = texte("Als geprüft vermerkt. Die Teilnahmen zählen wei
 export const EINGEFROREN = texte(
   "Die Abrechnung ist eingefroren. Streichen und Aufheben gehen nicht mehr; Korrekturen kommen als neue Einträge.",
 );
-export const KORREKTUR_EINGETRAGEN = {
-  ...texte("Die Korrektur ist eingetragen. Der Verein sieht sie mit Grund in seinem Stand."),
-  eingabe_fehler: "Bitte gib einen Betrag ungleich 0 mit höchstens zwei Nachkommastellen und einen Grund aus der Liste an.",
-};
-export const VERMERKT = {
-  ...texte("Der Vermerk ist eingetragen."),
-  eingabe_fehler: "Bitte gib ein Datum und einen Betrag ungleich 0 mit höchstens zwei Nachkommastellen an.",
+/** Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6). */
+export const GEBUCHT = {
+  ...texte("Gespeichert."),
+  eingabe_fehler: "Bitte einen Betrag über 0 € mit höchstens zwei Nachkommastellen und, je nach Art, Grund oder Datum angeben.",
 };
 export const AUSZAHLUNG_HINWEIS =
-  "Hometurf zahlt von Hand aus. Ein Vermerk ist nur ein Eintrag mit Datum und Betrag, keine Zahlung: plus für ausgezahlt, minus für zurückerhalten oder als Gegenbuchung zu einem Tippfehler. Nichts lässt sich ändern oder löschen, jeder Eintrag kommt neu dazu.";
-export const KORREKTUR_HINWEIS =
-  "Korrektur nach dem Stichtag: plus oder minus, mit Grund. Die Obergrenze gilt hier nicht, die Summe des Vereins fällt aber nie unter 0 €. Der Verein sieht Betrag und Grund in seinem Stand, eine Mail bekommt er nicht.";
+  "Hometurf zahlt von Hand aus. Hier vermerkst du nur, was gezahlt wurde. Der Anspruch fällt nie unter 0 €; die Obergrenze gilt für Korrekturen nicht. Der Verein sieht Korrekturen mit Grund in seinem Stand.";
 /** Anfang von EINFRIEREN_HINWEIS für den Bestätigungsdialog (BV5). */
 export const EINFRIEREN_KURZ =
   "Einfrieren rechnet je Verein mit Zusage gezählte und gestrichene Teilnahmen und den Grundbetrag. Danach lässt sich nichts mehr streichen.";

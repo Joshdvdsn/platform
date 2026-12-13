@@ -1,5 +1,6 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import {
   aktionAnlegen,
   aktionSpeichern,
@@ -13,7 +14,7 @@ import {
 import { freigabeAnfragen, freigabeNameEntfernen, freigabeWiderrufen } from "@/lib/betrieb/freigabe";
 import { abrechnungEinfrieren } from "@/lib/betrieb/abrechnung";
 import { sponsorLinkErzeugen, sponsorLinkWiderrufen } from "@/lib/betrieb/bericht";
-import { auszahlungVermerken, korrekturEintragen } from "@/lib/betrieb/auszahlung";
+import { buchen } from "@/lib/betrieb/auszahlung";
 import { aktionFreischalten } from "@/lib/betrieb/freischalten";
 import { behalten, streichen, streichungAufheben } from "@/lib/betrieb/streichen";
 import { auslosen, gewinnerBenachrichtigen, losVerfallen, preisUebergeben } from "@/lib/betrieb/verlosung";
@@ -36,8 +37,17 @@ export async function sponsorSpeichernAktion(_v: AktionsAntwort | null, f: FormD
   );
 }
 
+/** Legt den kurzen Entwurf an und führt danach auf die Seite der Aktion, wo „Regeln ergänzen“ steht. */
 export async function aktionAnlegenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
-  return handlung("betrieb_aktion_anlegen", (d, g) => aktionAnlegen(d, { ...g, ...felder(f) }));
+  let neu: string | undefined;
+  const antwort = await handlung("betrieb_aktion_anlegen", async (d, g) => {
+    const r = await aktionAnlegen(d, { ...g, ...felder(f) });
+    if (r.art === "erledigt") neu = r.aktionId;
+    return r;
+  });
+  // redirect wirft absichtlich; deshalb außerhalb der Fehlerbehandlung von handlung.
+  if (antwort === "erledigt" && neu) redirect(`/betrieb/aktionen/${neu}`);
+  return antwort;
 }
 
 export async function aktionSpeichernAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
@@ -85,7 +95,7 @@ export async function einladenAktion(_v: AktionsAntwort | null, f: FormData): An
 export async function alleEinladenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
   return handlung(
     "betrieb_alle_einladen",
-    (d, g) => alleEinladen(d, { ...g, aktionId: f.get(FELD.aktion) }),
+    (d, g) => alleEinladen(d, { ...g, aktionId: f.get(FELD.aktion), auswahl: f.getAll(FELD.aktionJeVerein) }),
     (r) => r.mails,
     (r) => (r.unvollstaendig ? "unvollstaendig" : undefined),
   );
@@ -150,28 +160,26 @@ export async function einfrierenAktion(_v: AktionsAntwort | null, f: FormData): 
   return handlung("betrieb_einfrieren", (d, g) => abrechnungEinfrieren(d, { ...g, aktionId: f.get(FELD.aktion) }));
 }
 
-/** Korrektur nach dem Stichtag: Betrag mit Vorzeichen und Grund (Plan 4b, Abschnitt 7). */
-export async function korrekturAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
-  return handlung("betrieb_korrektur", (d, g) =>
-    korrekturEintragen(d, {
+/** Buchung ohne Vorzeichen nach der Vorschau; danach zurück zum Verein (docs/plan-pilot.md, PR 6). */
+export async function buchenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  let ziel: string | undefined;
+  const verein = f.get(FELD.abrechnungVerein);
+  const antwort = await handlung("betrieb_buchen", async (d, g) => {
+    const r = await buchen(d, {
       ...g,
-      abrechnungVereinId: f.get(FELD.abrechnungVerein),
+      abrechnungVereinId: verein,
+      art: f.get(FELD.art),
       betrag: f.get(FELD.betrag),
       grund: f.get(FELD.grund),
-    }),
-  );
-}
-
-/** Vermerk zur Auszahlung: Datum und Betrag mit Vorzeichen (Plan 4b, Abschnitt 8). */
-export async function vermerkAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
-  return handlung("betrieb_vermerk", (d, g) =>
-    auszahlungVermerken(d, {
-      ...g,
-      abrechnungVereinId: f.get(FELD.abrechnungVerein),
-      betrag: f.get(FELD.betrag),
       datum: f.get(FELD.datum),
-    }),
-  );
+      stand: f.get(FELD.stand),
+    });
+    // Die Aktion liefert die gespeicherte Zeile, nicht das Formular.
+    if (r.art === "erledigt") ziel = `/betrieb/aktionen/${r.aktionId}/auszahlung?gespeichert=${encodeURIComponent(String(verein))}#verein-${encodeURIComponent(String(verein))}`;
+    return r;
+  });
+  if (antwort === "erledigt" && ziel) redirect(ziel);
+  return antwort;
 }
 
 // ---- Verlosung (Plan 4b, Abschnitt 9) ----

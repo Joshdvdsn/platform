@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Seitentitel } from "@/app/_bausteine/kennzeichen";
+import { META, Seitentitel } from "@/app/_bausteine/kennzeichen";
 import { Brotkrume } from "@/app/_bausteine/navigation";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { aktionenLesen } from "@/lib/betrieb/aktionen";
@@ -16,7 +16,8 @@ import { aktionAnlegenAktion } from "../handlungen";
 import { AKTION_ANGELEGT } from "../texte";
 
 // Aktion im Entwurf anlegen (Entwurf BV5: Knopf „Aktion anlegen“ auf der Aktionsliste führt
-// hierher). Formular und Handlung wie bisher. Hängt an der Sitzung, kein "use cache".
+// hierher). Nur der kurze Einstieg; die Regeln folgen unter „Einstellungen“ (docs/plan-pilot.md).
+// Hängt an der Sitzung, kein "use cache".
 
 async function Inhalt() {
   const speicher = await cookies();
@@ -43,9 +44,15 @@ async function Inhalt() {
       </p>
     );
   return (
-    <Formular aktion={aktionAnlegenAktion} knopf="Aktion im Entwurf anlegen" texte={AKTION_ANGELEGT} behalten art="haupt">
-      <AktionFelder auswahl={seite} />
-    </Formular>
+    <>
+      <p className={`m-0 max-w-[720px] ${META} text-[14px]`}>
+        Erst das Wichtigste: Sponsor, Angebot, Vergütung und Zeitraum. Die Regeln (Fristen, Einwilligung, Verlosung)
+        ergänzt du danach, auf Wunsch aus einer früheren Aktion.
+      </p>
+      <Formular aktion={aktionAnlegenAktion} knopf="Entwurf anlegen" texte={AKTION_ANGELEGT} behalten art="haupt">
+        <AktionFelder auswahl={seite} teil="einstieg" />
+      </Formular>
+    </>
   );
 }
 

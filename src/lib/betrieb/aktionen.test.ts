@@ -222,13 +222,27 @@ describe("aktionsWerte", () => {
 
   it("verlangt das Mindestalter genau mit der Altersabfrage und den Verlosungstext genau mit der Verlosung", () => {
     expect(aktionsWerte(felder(sp, { altersabfrage: "ja", mindestalter: "" }))).toEqual({ art: "eingabe_fehler" });
-    expect(aktionsWerte(felder(sp, { altersabfrage: "nein", mindestalter: "16" }))).toEqual({ art: "eingabe_fehler" });
+    // Ausgeblendete Felder ohne „ja“ werden nicht gelesen (docs/plan-pilot.md, PR 4).
+    expect(aktionsWerte(felder(sp, { altersabfrage: "nein", mindestalter: "16" }))).toMatchObject({
+      werte: { altersabfrage: false, mindestalter: null },
+    });
     expect(aktionsWerte(felder(sp, { altersabfrage: "ja", mindestalter: "16" }))).toMatchObject({
       werte: { altersabfrage: true, mindestalter: 16 },
     });
     expect(aktionsWerte(felder(sp, { verlosung: "ja", textVerlosung: "" }))).toEqual({ art: "eingabe_fehler" });
-    expect(aktionsWerte(felder(sp, { verlosung: "nein", textVerlosung: sp }))).toEqual({ art: "eingabe_fehler" });
-    expect(aktionsWerte(felder(sp, { verlosung: "nein", gekoppelt: "ja" }))).toEqual({ art: "eingabe_fehler" });
+    expect(aktionsWerte(felder(sp, { verlosung: "nein", textVerlosung: sp }))).toMatchObject({
+      werte: { verlosung: false, text_verlosung_id: null },
+    });
+    // Ohne Verlosung keine Kopplung, auch wenn das ausgeblendete Feld „ja“ hätte; offene Verlosung lässt sie offen.
+    expect(aktionsWerte(felder(sp, { verlosung: "nein", gekoppelt: "ja" }))).toMatchObject({
+      werte: { verlosung_an_werbung_gekoppelt: false },
+    });
+    expect(aktionsWerte(felder(sp, { verlosung: "nein", gekoppelt: "" }))).toMatchObject({
+      werte: { verlosung_an_werbung_gekoppelt: false },
+    });
+    expect(aktionsWerte(felder(sp, { verlosung: "", gekoppelt: "" }))).toMatchObject({
+      werte: { verlosung: null, verlosung_an_werbung_gekoppelt: null },
+    });
   });
 
   it("verlangt Preis, Gewinnerzahl, Antwortfrist und Frist für Gewinner genau mit der Verlosung (Plan 4b, H2)", () => {
@@ -248,7 +262,11 @@ describe("aktionsWerte", () => {
     });
     for (const k of ["verlosungPreis", "verlosungGewinner", "verlosungAntwortTage", "fristGewinnerTage"] as const) {
       expect(aktionsWerte(felder(sp, { ...mit, [k]: "" })), k).toEqual({ art: "eingabe_fehler" });
-      expect(aktionsWerte(felder(sp, { [k]: MIT_VERLOSUNG[k] })), k).toEqual({ art: "eingabe_fehler" });
+      // Ohne Verlosung sind die Felder ausgeblendet und werden nicht gelesen (docs/plan-pilot.md, PR 4).
+      expect(aktionsWerte(felder(sp, { [k]: MIT_VERLOSUNG[k] })), k).toMatchObject({
+        art: "ok",
+        werte: { verlosung_preis: null, verlosung_gewinner: null, verlosung_antwort_tage: null, frist_gewinner_tage: null },
+      });
     }
     for (const g of ["0", "11", "1,5"]) {
       expect(aktionsWerte(felder(sp, { ...mit, verlosungGewinner: g })), g).toEqual({ art: "eingabe_fehler" });
@@ -683,13 +701,31 @@ describe("Einladen je Aktion", () => {
     );
     await einladen(b.d, { ...b.g, vereinId: schon, aktionJeVereinId: ids[schon] });
     await rueckzugEintragen(b.d, { ...b.g, aktionJeVereinId: ids[zurueck], grund: "sonstiges" });
-    const r = await alleEinladen(b.d, { ...b.g, aktionId: aktion });
+    // Die Vorschau zeigt alle Vereine der Aktion; geschickt wird nur, wer noch offen ist.
+    const alle = Object.values(ids) as string[];
+    const r = await alleEinladen(b.d, { ...b.g, aktionId: aktion, auswahl: alle });
     if (r.art !== "erledigt") throw new Error(r.art);
     expect(r.mails).toHaveLength(2);
     const eingeladen = (await eintraege(b.id, "eingeladen")).map((o) => o[2]);
     expect(eingeladen.sort()).toEqual([ids[schon], ids[offen1], ids[offen2]].sort());
-    const zweites = await alleEinladen(b.d, { ...b.g, aktionId: aktion });
+    const zweites = await alleEinladen(b.d, { ...b.g, aktionId: aktion, auswahl: alle });
     expect(zweites).toEqual({ art: "erledigt", mails: [], unvollstaendig: false });
+  });
+
+  it("lädt genau die Vereine aus der Vorschau ein, keinen später hinzugekommenen; leere Auswahl ist ein Fehler", async () => {
+    const b = await betreiber();
+    const aktion = await entwurf(b);
+    const gezeigt = await vereinMitPerson();
+    const spaeter = await vereinMitPerson();
+    await vereinHinzufuegen(b.d, { ...b.g, aktionId: aktion, vereinId: gezeigt });
+    const [{ id: av }] = await db.sql`select id from aktion_je_verein where aktion_id = ${aktion}`;
+    await vereinHinzufuegen(b.d, { ...b.g, aktionId: aktion, vereinId: spaeter });
+    const r = await alleEinladen(b.d, { ...b.g, aktionId: aktion, auswahl: [av] });
+    expect(r).toMatchObject({ art: "erledigt" });
+    expect((r as { mails: unknown[] }).mails).toHaveLength(1);
+    expect((await eintraege(b.id, "eingeladen")).map((o) => o[2])).toEqual([av]);
+    expect(await alleEinladen(b.d, { ...b.g, aktionId: aktion, auswahl: [] })).toEqual({ art: "eingabe_fehler" });
+    expect(await alleEinladen(b.d, { ...b.g, aktionId: aktion, auswahl: ["keine-kennung"] })).toEqual({ art: "eingabe_fehler" });
   });
 
   it("bricht „alle einladen“ unterwegs ab, gehen die Mails der schon Eingeladenen trotzdem hinaus", async () => {
@@ -708,8 +744,9 @@ describe("Einladen je Aktion", () => {
       end $$;
       create trigger zweite_einladung_verweigern before insert on public.betreiber_protokoll
         for each row execute function public.zweite_einladung_verweigern();`);
+    const alle = (await db.sql`select id from aktion_je_verein where aktion_id = ${aktion}`).map((z) => z.id as string);
     try {
-      const r = await alleEinladen(b.d, { ...b.g, aktionId: aktion });
+      const r = await alleEinladen(b.d, { ...b.g, aktionId: aktion, auswahl: alle });
       expect(r).toMatchObject({ art: "erledigt", unvollstaendig: true });
       expect((r as { mails: unknown[] }).mails).toHaveLength(1);
       expect(await eintraege(b.id, "eingeladen")).toHaveLength(1);
@@ -776,7 +813,7 @@ describe("Schutz jeder Handlung", () => {
       await vereinEntfernen(d, { ...g, aktionJeVereinId: av }),
       await kennungAendern(d, { ...g, aktionJeVereinId: av, kennung: `geaendert-${++nummer}` }),
       await einladen(d, { ...g, vereinId: avVerein, aktionJeVereinId: av }),
-      await alleEinladen(d, { ...g, aktionId: aktion }),
+      await alleEinladen(d, { ...g, aktionId: aktion, auswahl: [av] }),
     ].map((r) => r.art);
     return { ergebnisse, unveraendert: async () => expect(await zustand(aktion, sp)).toEqual(vorher) };
   }
