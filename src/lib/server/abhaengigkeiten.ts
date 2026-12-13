@@ -5,6 +5,7 @@ import { mailVersandFuer, type MailVersand } from "@/lib/mail/versand";
 import { leseSchluessel } from "@/lib/sicherheit/schluessel";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { wirksameUmgebung } from "@/lib/umgebung";
+import { KonfigurationsFehler } from "@/lib/konfiguration";
 
 // Nur auf dem Server. Liest die Einstellungen aus der Umgebung (.env.local lokal, Vercel sonst).
 
@@ -34,6 +35,25 @@ export function fanVorgaengeGesperrt(): boolean {
   return istGesperrt(wirksameUmgebung(process.env));
 }
 
+/**
+ * Herkunft der Seite für die Herkunftsprüfung und für Links in Mails.
+ * Auf einer Vercel-Preview mit APP_UMGEBUNG=test kommt sie aus VERCEL_BRANCH_URL, die Vercel
+ * selbst je Branch setzt. So passt sie auf jeder Preview, ohne Zusatzwert je Branch.
+ * Überall sonst, vor allem in Produktion, gilt nur das feste APP_BASIS_URL.
+ */
+export function basisUrlAus(env: Record<string, string | undefined>): string {
+  if (env.VERCEL_ENV === "preview" && wirksameUmgebung(env) === "test") {
+    const host = env.VERCEL_BRANCH_URL ?? "";
+    if (host === "") throw new KonfigurationsFehler("VERCEL_BRANCH_URL fehlt auf der Preview.");
+    try {
+      return pruefeBasisUrl(`https://${host}`);
+    } catch {
+      throw new KonfigurationsFehler("VERCEL_BRANCH_URL ist keine gültige Adresse ohne Pfad.");
+    }
+  }
+  return pruefeBasisUrl(env.APP_BASIS_URL ?? "");
+}
+
 export interface ServerAbhaengigkeiten extends Abhaengigkeiten {
   versand: MailVersand;
 }
@@ -50,7 +70,7 @@ export function serverAbhaengigkeiten(): ServerAbhaengigkeiten | null {
     sql: datenbank(url),
     schluessel: leseSchluessel(process.env, umgebung),
     umgebung,
-    basisUrl: pruefeBasisUrl(process.env.APP_BASIS_URL ?? ""),
+    basisUrl: basisUrlAus(process.env),
     versand: mailVersandFuer(process.env, umgebung),
   };
 }

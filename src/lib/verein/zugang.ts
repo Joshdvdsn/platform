@@ -25,7 +25,7 @@ export interface VereinsAbhaengigkeiten {
   /** SITZUNG_SCHLUESSEL: Prüfwerte der Vereinslinks und Sitzungen. */
   sitzungSchluessel: string;
   umgebung: Umgebung;
-  /** Geprüfte Herkunft aus APP_BASIS_URL, ohne Pfad. */
+  /** Geprüfte Herkunft der Seite ohne Pfad (basisUrlAus). */
   basisUrl: string;
 }
 
@@ -38,7 +38,7 @@ export const LOGIN_KENNUNG = "/verein/anmelden";
 /**
  * Herkunftsprüfung jeder Aktion des Vereins (Plan 3, Abschnitt 1, CSRF). Next.js lässt
  * Anfragen ohne Origin-Kopf durch, hier wird dann abgelehnt. Erlaubt ist nur genau die
- * Herkunft aus APP_BASIS_URL.
+ * Herkunft der Seite (basisUrlAus).
  */
 export function herkunftErlaubt(origin: string | null | undefined, basisUrl: string): boolean {
   return typeof origin === "string" && origin === basisUrl;

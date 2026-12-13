@@ -24,7 +24,7 @@ export interface BetriebsAbhaengigkeiten {
   /** Geprüfte Adressen aus BETREIBER_ADRESSEN, klein geschrieben. */
   adressen: string[];
   umgebung: Umgebung;
-  /** Geprüfte Herkunft aus APP_BASIS_URL, ohne Pfad. */
+  /** Geprüfte Herkunft der Seite ohne Pfad (basisUrlAus). */
   basisUrl: string;
 }
 
